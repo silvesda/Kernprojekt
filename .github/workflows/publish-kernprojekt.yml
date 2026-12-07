@@ -55,6 +55,53 @@ jobs:
           if (!removed) throw new Error('Expected login links in the website export.');
           console.log('Removed ' + removed + ' login links.');
           NODE
+      - name: Connect quote configurators to Formspree
+        shell: bash
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const endpoint = 'https://formspree.io/f/mnpvnprk';
+          const locales = {
+            de: ['konfigurator.html', 'Ihre Offertanfrage wird an Kernprojekt gesendet.', 'Die Anfrage konnte nicht gesendet werden. Bitte versuchen Sie es erneut.', 'Neue Offertanfrage für Kernprojekt'],
+            en: ['configurator.html', 'Your quote request will be sent to Kernprojekt.', 'The request could not be sent. Please try again.', 'New quote request for Kernprojekt'],
+            fr: ['configurator.html', 'Votre demande d’offre sera transmise à Kernprojekt.', 'La demande n’a pas pu être envoyée. Veuillez réessayer.', 'Nouvelle demande d’offre pour Kernprojekt'],
+            it: ['configurator.html', 'La richiesta di offerta verrà inviata a Kernprojekt.', 'Impossibile inviare la richiesta. Riprovi.', 'Nuova richiesta di offerta per Kernprojekt'],
+          };
+
+          function replaceOnce(html, original, replacement) {
+            const index = html.indexOf(original);
+            assert.notEqual(index, -1, 'Missing source marker: ' + original);
+            assert.equal(html.indexOf(original, index + original.length), -1, 'Duplicate source marker: ' + original);
+            return html.slice(0, index) + replacement + html.slice(index + original.length);
+          }
+
+          for (const [locale, [name, notice, failure, subject]] of Object.entries(locales)) {
+            const file = '_site/' + locale + '/' + name;
+            let html = fs.readFileSync(file, 'utf8');
+            const preview = html.match(/<script>document\.addEventListener\("submit",function\(event\)\{var form=event\.target;if\(!form\.matches\("\[data-preview-form\]"\)\)[^\r\n]*<\/script>/);
+            assert.ok(preview, 'Missing preview script: ' + file);
+            html = replaceOnce(html, preview[0], '');
+            html = replaceOnce(html, "connect-src 'self'\"", "connect-src 'self' https://formspree.io\"");
+            html = replaceOnce(html, 'action="#" data-preview-form>', 'action="#"><p class="ex">' + notice + '</p>');
+            html = replaceOnce(html, "'Configurator request'", JSON.stringify(subject));
+            const oldValidation = html.match(/var tv=Date\.now\(\)-9000;d\.append\('ts',[^\r\n]+?(?=d\.append\('name',)/);
+            assert.ok(oldValidation, 'Missing legacy validation: ' + file);
+            html = replaceOnce(html, oldValidation[0], '');
+            html = replaceOnce(html, "d.append('company_website',val('company_website'))", "d.append('_gotcha',val('company_website'))");
+            html = replaceOnce(html, '(function(){return Promise.reject(new Error("Preview"));})("#",', 'fetch(' + JSON.stringify(endpoint) + ',');
+            html = replaceOnce(html, "headers:{'X-Requested-With':'XMLHttpRequest'},keepalive:true,", "headers:{Accept:'application/json'},");
+            const oldError = html.match(/err\('(?:\\'|[^'\r\n])*<a href="mailto:info@arclap\.ch">info@arclap\.ch<\/a>\.'\)/);
+            assert.ok(oldError, 'Missing original error message: ' + file);
+            html = replaceOnce(html, oldError[0], 'err(' + JSON.stringify(failure) + ')');
+            assert.doesNotMatch(html, /data-preview-form|data-preview-note|fetch\(['"][^'"]*contact\.(?:php|json)|new Error\("Preview"\)/);
+            for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+              if (!/\btype=/.test(match[1]) && match[2].trim()) new vm.Script(match[2], { filename: file });
+            }
+            fs.writeFileSync(file, html);
+          }
+          NODE
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
