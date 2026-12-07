@@ -1,0 +1,44 @@
+name: Publish Kernprojekt website
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kernprojekt-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Assemble website export
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/kernprojekt-site.tar.gz"
+          cat publication-{01..09}.part > "$archive"
+          echo "d7f3a2c638f731fc1816fdc5276ea429cdb170d14df7cc6ef578932728ccd2a1  $archive" | sha256sum -c -
+          mkdir _site
+          tar -xzf "$archive" -C _site
+          test -f _site/index.html
+          test -f _site/de/konfigurator.html
+          test -f _site/de/systeme/video-tuerme.html
+          test "$(find _site -type f | wc -l)" -eq 519
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
