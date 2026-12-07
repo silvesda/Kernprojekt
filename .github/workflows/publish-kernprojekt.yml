@@ -26,6 +26,35 @@ jobs:
           test -f _site/de/konfigurator.html
           test -f _site/de/systeme/video-tuerme.html
           test "$(find _site -type f | wc -l)" -eq 519
+      - name: Remove login links from the preview
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const loginLink = /<a\b[^>]*\bhref=(["'])https?:\/\/(?:www\.)?arclap\.app(?:\/[^"']*)?\1[^>]*>[\s\S]*?<\/a\s*>/gi;
+          let removed = 0;
+
+          function visit(directory) {
+            for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+              const file = path.join(directory, entry.name);
+              if (entry.isDirectory()) {
+                visit(file);
+              } else if (entry.name.endsWith('.html')) {
+                const before = fs.readFileSync(file, 'utf8');
+                const after = before.replace(loginLink, () => {
+                  removed++;
+                  return '';
+                });
+                if (after !== before) fs.writeFileSync(file, after);
+              }
+            }
+          }
+
+          visit('_site');
+          if (!removed) throw new Error('Expected login links in the website export.');
+          console.log('Removed ' + removed + ' login links.');
+          NODE
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
