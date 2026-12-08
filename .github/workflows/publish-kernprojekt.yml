@@ -1,6 +1,11 @@
 name: Publish Kernprojekt website
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-kernprojekt.yml'
+      - 'scripts/rebrand-kernprojekt.cjs'
 permissions:
   contents: read
 concurrency:
@@ -102,6 +107,17 @@ jobs:
             fs.writeFileSync(file, html);
           }
           NODE
+      - name: Apply kernprojekt branding
+        shell: bash
+        run: |
+          set -euo pipefail
+          font_dir="_site/assets/fonts"
+          font_source="https://raw.githubusercontent.com/google/fonts/1179807583d55291a13604e30b6affd988d08bb4/ofl/manrope"
+          curl --fail --silent --show-error --retry 2 "$font_source/Manrope%5Bwght%5D.ttf" -o "$font_dir/manrope-variable.ttf"
+          curl --fail --silent --show-error --retry 2 "$font_source/OFL.txt" -o "$font_dir/OFL-Manrope.txt"
+          test "$(git hash-object "$font_dir/manrope-variable.ttf")" = "75274da58537d6123b14f2cd0c355ad4681fc2b3"
+          test "$(git hash-object "$font_dir/OFL-Manrope.txt")" = "e271172a9ed0cddc895aabb6509f1c7d880b492d"
+          node scripts/rebrand-kernprojekt.cjs _site
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
