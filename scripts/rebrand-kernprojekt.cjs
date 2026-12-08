@@ -1,0 +1,107 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+
+const root = path.resolve(process.argv[2] || '_site');
+const pages = {
+  de: { quote: 'konfigurator.html', contact: 'Kontakt', terms: 'Die AGB für kernprojekt sind in Vorbereitung.', imprint: 'Das Impressum für kernprojekt ist in Vorbereitung.', privacy: 'Offertanfragen werden über Formspree an kernprojekt zugestellt. Die vollständige Datenschutzerklärung ist in Vorbereitung.' },
+  en: { quote: 'configurator.html', contact: 'Contact', terms: 'The terms for kernprojekt are being prepared.', imprint: 'The legal notice for kernprojekt is being prepared.', privacy: 'Quote requests are sent to kernprojekt through Formspree. The full privacy notice is being prepared.' },
+  fr: { quote: 'configurator.html', contact: 'Contact', terms: 'Les conditions de kernprojekt sont en préparation.', imprint: 'Les mentions légales de kernprojekt sont en préparation.', privacy: 'Les demandes d’offre sont transmises à kernprojekt via Formspree. La déclaration de confidentialité complète est en préparation.' },
+  it: { quote: 'configurator.html', contact: 'Contatto', terms: 'Le condizioni di kernprojekt sono in preparazione.', imprint: 'Le note legali di kernprojekt sono in preparazione.', privacy: 'Le richieste di offerta sono trasmesse a kernprojekt tramite Formspree. L’informativa sulla privacy completa è in preparazione.' },
+};
+
+function list(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(dir, entry.name);
+    return entry.isDirectory() ? list(file) : [file];
+  });
+}
+
+const relative = (file) => path.relative(root, file).split(path.sep).join('/');
+const from = (file, target) => path.posix.relative(path.posix.dirname(file), target);
+const brand = (value) => value.replace(/arclap/gi, 'kernprojekt');
+const files = list(root);
+const paths = new Set(files.map(relative));
+
+function originalLink(value, file, locale) {
+  if (/^mailto:[^"']+@(?:www\.)?arclap\.(?:ch|com)$/i.test(value) || /^tel:\+41444404000$/.test(value)) {
+    return from(file, locale + '/' + pages[locale].quote);
+  }
+  if (!/^https?:\/\/(?:www\.)?arclap\.(?:ch|com|app|live)(?:[/?#]|$)/i.test(value)) return value;
+  const source = new URL(value.replace(/&amp;/g, '&'));
+  let target = decodeURIComponent(source.pathname).replace(/^\//, '');
+  if (!target || target.endsWith('/')) target += 'index.html';
+  const candidates = [target, (source.hostname.endsWith('.com') ? 'en/' : locale + '/') + target, 'de/' + target];
+  const directory = path.posix.dirname(target).split('/')[0];
+  if (source.hostname.endsWith('.com')) candidates.push('en/' + directory + '.html', 'de/blog.html');
+  const found = candidates.find((candidate) => paths.has(candidate)) || locale + '/index.html';
+  return from(file, found) + source.search.replace(/&/g, '&amp;') + source.hash;
+}
+
+function transformHtml(html, file, locale) {
+  const settings = pages[locale];
+  const quote = from(file, locale + '/' + settings.quote);
+  const base = path.posix.basename(file);
+  const legal = { 'impressum.html': 'imprint', 'imprint.html': 'imprint', 'datenschutz.html': 'privacy', 'privacy.html': 'privacy', 'agb.html': 'terms', 'terms.html': 'terms' }[base];
+  if (legal) {
+    const body = /<section\b[^>]*>\s*<div class="(?:lgl|legal)">[\s\S]*?<\/section>/i;
+    assert.match(html, body, file);
+    html = html.replace(body, '<section class="sec container"><div class="legal"><p>' + settings[legal] + '</p></div></section>');
+  }
+  if (legal || ['kontakt.html','contact.html'].includes(base)) {
+    html = html.replace(/(<meta\b[^>]*\b(?:name|property)="(?:description|og:description|twitter:description)"[^>]*\bcontent=)"[^"]*"/gi,
+      (_, prefix) => prefix + '"' + (legal ? settings[legal] : settings.contact + ' · kernprojekt') + '"');
+  }
+  html = html
+    .replace(/<a\b(?=[^>]*\bhref="https?:\/\/(?:www\.)?linkedin\.com\/company\/arclap\/?")[^>]*>[\s\S]*?<\/a>/gi, '')
+    .replace(/<p class="adr"><b>Arclap AG<\/b>[\s\S]*?<\/p>\s*<p class="adr">[\s\S]*?<\/p>/gi,
+      '<p class="adr"><a href="' + quote + '">' + settings.contact + '</a></p>')
+    .replace(/<div class="fact">(?:(?!<\/div>)[\s\S])*(?:@arclap\.ch|Gotthardstrasse|\+41444404000)(?:(?!<\/div>)[\s\S])*<\/div>/gi, '')
+    .replace(/<img\b(?=[^>]*\bsrc="[^"]*\/arclap-horizontal-dark\.svg")[^>]*>/gi, '<span class="kernprojekt-wordmark">kernprojekt</span>')
+    .replace(/<link\b(?=[^>]*\brel="(?:icon|apple-touch-icon)")[^>]*>/gi, '')
+    .replace(/<head\b[^>]*>/i, '$&\n<link rel="icon" type="image/svg+xml" href="' + from(file, 'assets/kernprojekt-icon.svg') + '"><link rel="stylesheet" href="' + from(file, 'assets/kernprojekt-brand.css') + '">')
+    .replace(/(\b(?:href|src|poster|data-href)=)"([^"]+)"/gi, (_, prefix, value) => prefix + '"' + originalLink(value, file, locale) + '"')
+    .replace(/(?:https?:\/\/)?(?:www\.)?arclap\.(?:ch|com|app|live)(?:\/[a-z0-9._/-]+)?/gi, 'kernprojekt')
+    .replace(/\b[\w.+-]+@kernprojekt\b/gi, 'kernprojekt')
+    .replace(/\bArclap AG\b/gi, 'kernprojekt')
+    .replace(/Gotthardstrasse 14(?:,?\s*(?:CH-)?6300\s+Zug)?|\+41\s*44\s*440\s*40\s*00/gi, '');
+  return brand(html);
+}
+
+let pageCount = 0;
+for (const file of files) {
+  const name = relative(file);
+  const locale = name.split('/')[0];
+  if (pages[locale] && name.endsWith('.html')) {
+    const before = fs.readFileSync(file, 'utf8');
+    const after = transformHtml(before, name, locale);
+    assert.doesNotMatch(after, /arclap/i, name);
+    if (before.includes('arclap-horizontal-dark.svg')) assert.match(after, /class="kernprojekt-wordmark"/, name);
+    fs.writeFileSync(file, after);
+    pageCount++;
+  } else if (/\.(css|js)$/.test(name)) {
+    const before = fs.readFileSync(file, 'utf8');
+    const after = brand(before.replace('https://www.arclap.com/blog.html', '../de/blog.html'));
+    if (after !== before) fs.writeFileSync(file, after);
+  }
+}
+
+for (const file of files.filter((f) => /arclap/i.test(path.basename(f)))) {
+  if (path.basename(file) === 'arclap-horizontal-dark.svg') fs.unlinkSync(file);
+  else fs.renameSync(file, path.join(path.dirname(file), brand(path.basename(file))));
+}
+
+fs.writeFileSync(path.join(root, 'assets/kernprojekt-brand.css'), [
+  "@font-face{font-family:Manrope;src:url('fonts/manrope-variable.ttf') format('truetype');font-style:normal;font-weight:200 800;font-display:swap}",
+  '.kernprojekt-wordmark{font-family:Manrope,Inter,system-ui,sans-serif;font-size:26px;font-weight:800;line-height:1;letter-spacing:-.065em;display:inline-block;white-space:nowrap;color:#171b19}',
+  'header .logo,.mnav a:has(>.kernprojekt-wordmark){text-decoration:none}',
+  'footer .kernprojekt-wordmark{color:inherit;font-size:28px}',
+  '@media(max-width:600px){.kernprojekt-wordmark{font-size:23px}}',
+  '',
+].join('\n'));
+fs.writeFileSync(path.join(root, 'assets/kernprojekt-icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#171b19"/><path d="M20 13v38h8V39l4-4 12 16h10L38 29l14-14H41L28 29V13z" fill="#fff"/></svg>');
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'site.webmanifest'), 'utf8'));
+Object.assign(manifest, { name: 'kernprojekt', short_name: 'kernprojekt', start_url: './', icons: [{ src: 'assets/kernprojekt-icon.svg', sizes: 'any', type: 'image/svg+xml' }] });
+fs.writeFileSync(path.join(root, 'site.webmanifest'), JSON.stringify(manifest, null, 2) + '\n');
+assert.ok(pageCount > 150, 'Unexpected number of branded pages');
+console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
