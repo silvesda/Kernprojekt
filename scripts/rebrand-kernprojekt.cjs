@@ -105,3 +105,19 @@ Object.assign(manifest, { name: 'kernprojekt', short_name: 'kernprojekt', start_
 fs.writeFileSync(path.join(root, 'site.webmanifest'), JSON.stringify(manifest, null, 2) + '\n');
 assert.ok(pageCount > 150, 'Unexpected number of branded pages');
 console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
+
+
+ // Replace the German about-page founder section with the supplied team photo.
+{
+  const about = path.join(root, 'de', 'ueber-uns.html');
+  const photo = path.resolve(__dirname, '..', 'IMG_9591.jpeg');
+  const destination = path.join(root, 'assets', 'dario-und-dario.jpeg');
+  assert.ok(fs.existsSync(photo), 'Missing uploaded team photo');
+  const html = fs.readFileSync(about, 'utf8');
+  const sections = [...html.matchAll(/<section\b[^>]*>[\s\S]*?<\/section\s*>/gi)];
+  const matches = sections.filter(m => /Ali\s+Farhat/i.test(m[0]) && /<img\b/i.test(m[0]));
+  assert.equal(matches.length, 1, 'Expected one founder section with portrait');
+  const replacement = '<section class="sec container" style="padding-top:24px;padding-bottom:24px"><div style="max-width:900px;margin:0 auto"><img src="../assets/dario-und-dario.jpeg" alt="Dario &amp; Dario" style="display:block;width:100%;height:auto"><div style="background:#171b19;color:white;padding:40px 24px;text-align:center"><h2 style="margin:0;font-size:clamp(26px,5vw,48px);font-weight:800">Wir sind Dario &amp; Dario</h2></div></div></section>';
+  fs.copyFileSync(photo, destination);
+  fs.writeFileSync(about, html.replace(matches[0][0], replacement));
+}
