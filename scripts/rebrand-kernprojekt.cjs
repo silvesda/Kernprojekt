@@ -121,3 +121,34 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
   fs.copyFileSync(photo, destination);
   fs.writeFileSync(about, html.replace(matches[0][0], replacement));
 }
+
+// Normalize German brand grammar across every generated German HTML page.
+{
+  const articles = /\b(?:die|der|den|dem|das|des|eine|einer|einem|einen|eines|ein)(?:\s|&nbsp;|&#160;)+(?=(?:<[^>]+>\s*)*kernprojekt\b(?![-\w.]))/gi;
+  const brandText = /\bKernprojekt\b/gi;
+  let checked = 0, changed = 0;
+  for (const file of list(root)) {
+    if (!file.endsWith('.html')) continue;
+    const name = relative(file);
+    let html = fs.readFileSync(file, 'utf8');
+    const before = html;
+    if (name.startsWith('de/')) {
+      html = html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>|<!--[\s\S]*?-->|<[^>]+>|[^<]+/gi, token => {
+        if (token.startsWith('<')) {
+          if (/^<(?:meta|img)\b/i.test(token)) return token.replace(/(\b(?:content|alt|title)=")([^"]*)"/gi, (_, prefix, value) => prefix + value.replace(articles, '').replace(brandText, 'kernprojekt') + '"');
+          return token;
+        }
+        return token.replace(articles, '').replace(brandText, 'kernprojekt');
+      });
+      // Also handle articles separated from the brand by inline emphasis.
+      html = html.replace(/\b(?:die|der|den|dem|das|des)(?:\s|&nbsp;)+(?=<(?:strong|b|em|span)\b[^>]*>\s*kernprojekt\b(?![-\w.]))/gi, '');
+    }
+    checked++;
+    if (html !== before) { fs.writeFileSync(file, html); changed++; }
+    if (name.startsWith('de/')) {
+      const visible = html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/<[^>]+>/g, '');
+      if (/\b(?:die|der|den|dem|das|des)\s+kernprojekt\b(?![-\w.])/i.test(visible)) console.warn('Review remaining brand article: ' + name);
+    }
+  }
+  console.log('Brand grammar audit: ' + checked + ' HTML pages checked, ' + changed + ' updated.');
+}
