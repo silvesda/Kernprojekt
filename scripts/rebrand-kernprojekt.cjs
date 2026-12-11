@@ -117,18 +117,7 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
   const sections = [...html.matchAll(/<section\b[^>]*>[\s\S]*?<\/section\s*>/gi)];
   const matches = sections.filter(m => /Ali\s+Farhat/i.test(m[0]) && /<img\b/i.test(m[0]));
   assert.equal(matches.length, 1, 'Expected one founder section with portrait');
-  let replacement = matches[0][0];
-  const portrait = [...replacement.matchAll(/<img\b[^>]*>/gi)].find(m => /farhat|founder|ceo|ali[-_.]/i.test(m[0])) || [...replacement.matchAll(/<img\b[^>]*>/gi)][0];
-  assert.ok(portrait, 'Missing portrait');
-  replacement = replacement.replace(portrait[0], portrait[0].replace(/\b(?:srcset|sizes)="[^"]*"/gi, '').replace(/\bsrc="[^"]*"/i, 'src="../assets/dario-und-dario.jpeg"').replace(/\balt="[^"]*"/i, 'alt="Dario &amp; Dario"'));
-  replacement = replacement.replace(/<source\b[^>]*>/gi, '');
-  const quote = /(<(p|div|blockquote|h[1-6])\b[^>]*>)(?:(?!<\/\2>)[\s\S])*?kernprojekt ist mehr als eine(?:(?!<\/\2>)[\s\S])*?(<\/\2>)/i;
-  assert.match(replacement, quote, 'Missing original quote');
-  replacement = replacement.replace(quote, '$1Wir sind Dario &amp; Dario$3').replace(/Ali\s+Farhat/gi, 'Dario &amp; Dario');
-  if (!/Gründer\s*(?:&amp;|&|und)\s*CEO/i.test(replacement)) {
-    replacement = replacement.replace(/(Dario &amp; Dario)(<\/[^>]+>)/g, '$1$2');
-    replacement = replacement.replace(/(?:Founder|Mitgründer|Gründer|Co-Founder)\s*(?:&amp;|&|und|and|,)\s*CEO/gi, 'Gründer &amp; CEO');
-  }
+  const replacement = '<section class="sec container"><img src="../assets/dario-und-dario.jpeg" alt="Dario &amp; Dario" style="display:block;width:100%;max-width:900px;height:auto;margin:0 auto"></section>';
   fs.copyFileSync(photo, destination);
   fs.writeFileSync(about, html.replace(matches[0][0], replacement));
 }
