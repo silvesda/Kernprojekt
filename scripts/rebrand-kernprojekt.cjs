@@ -176,3 +176,6 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
   fs.appendFileSync(path.join(root, 'assets/kernprojekt-brand.css'), '\n.kernprojekt-symbol{display:inline-block;width:34px;height:28px;object-fit:contain;vertical-align:middle}footer .kernprojekt-symbol{filter:brightness(0) invert(1)}.kernprojekt-badge-symbol{display:inline-block;width:14px;height:14px;object-fit:contain;vertical-align:middle}\n');
   console.log('K logo installed; HTML pages processed: ' + count);
 }
+
+ // Replace the legacy badge dot graphic using the verified HTML class.
+ fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'), '\n.badge .dot{display:inline-block!important;width:14px!important;height:14px!important;border:0!important;border-radius:0!important;background:currentColor!important;box-shadow:none!important;mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;-webkit-mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;animation:none!important}.badge .dot::before,.badge .dot::after{content:none!important;display:none!important}\n');
