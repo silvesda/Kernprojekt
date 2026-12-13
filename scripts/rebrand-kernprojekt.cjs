@@ -293,7 +293,7 @@ const markPath = logo.match(/<path\b[^>]*\bd="([^"]+)"/)[1];
 const legacyMark = /M16\.9\s+1\.6\s*L20\.7\s+7\.1\s+12\.7\s+22\.4\s*H6(?:\.7\s*Z|\.html)|M0\s+71\.8\s*L24\.4\s+71\.8\s+35\.7\s+52\.3\s+48\.1\s+72\.2\s+65\.9\s+40\.6\s*H42\.4/i;
 const embeddedSvg = /<svg\b[^>]*>(?:(?!<\/?svg\b)[\s\S])*<\/svg>/gi;
 const cssSvgUrl = /url\(\s*(?:"data:image\/svg\+xml,[^"]*"|'data:image\/svg\+xml,[^']*'|data:image\/svg\+xml,[^)]*)\s*\)/gi;
-const knownLogoFile = /(?:^|\/)(?:footer-ground|kernprojekt-horizontal-dark|kernprojekt-mark)(?:[-.][^/]*)?\.svg$/i;
+const knownLogoFile = /(?:^|\/)(?:favicon|footer-ground|kernprojekt-horizontal-dark|kernprojekt-mark)(?:[-.][^/]*)?\.svg$/i;
 
 let referenceSections = 0;
 let inlineMarks = 0;
@@ -317,7 +317,7 @@ for (const file of list(root)) {
     if (name.startsWith('de/')) result = updateGermanLayout(result, name);
     const version = process.env.GITHUB_SHA?.slice(0, 10);
     if (version) {
-      result = result.replace(/\b(kernprojekt-brand\.css|og-image(?:-[a-z]{2})?\.jpg|capture-kit-[sml](?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
+      result = result.replace(/\b(kernprojekt-brand\.css|og-image(?:-[a-z]{2})?\.jpg|gal-(?:office-brand-screens|office-camera-rack|workshop-bench-cameras)\.webp|capture-kit-[sml](?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
     }
     result = result.replace(/(<div\b[^>]*class="foot-word"[^>]*>)\s*<img\b[^>]*>/gi,
       (_, opening) => opening + '<img loading="lazy" decoding="async" src="' + from(name, 'assets/kernprojekt-logo.svg') + '" alt="">');
@@ -393,33 +393,74 @@ try {
   const badge = path.join(temp, 'badge.png');
   const repaired = path.join(temp, 'repaired.png');
   const patch = path.join(temp, 'patch.png');
+  const writeMark = (ink) => fs.writeFileSync(svg, logo.replace('fill="#000"', 'fill="' + ink + '"')
+    .replace('<svg ', '<svg width="104" height="84" '));
+
+  function replacePhotoBadge(source, output, [x, y, width, height], ink, tilt, markWidth) {
+    const crop = row => width + 'x1+' + x + '+' + row;
+    image('(', source, '-crop', crop(y - 1), '+repage', ')',
+      '(', source, '-crop', crop(y + height), '+repage', ')',
+      '-append', '-filter', 'Triangle', '-resize', width + 'x' + height + '!', patch);
+    writeMark(ink);
+    image('-background', 'none', svg, '-resize', markWidth + 'x', '-rotate', String(tilt), '+repage', badge);
+    const [badgeWidth, badgeHeight] = image(badge, '-format', '%w %h', 'info:').split(' ').map(Number);
+    const offset = (left, top) => '+' + left + '+' + top;
+    image(source, patch, '-geometry', offset(x, y), '-composite',
+      badge, '-geometry', offset(x + Math.round((width - badgeWidth) / 2), y + Math.round((height - badgeHeight) / 2)),
+      '-composite', output);
+  }
+
+  writeMark('#000');
+  for (const [name, size] of [['assets/apple-touch-icon.png', 180], ['assets/favicon-192.png', 192], ['favicon.ico', 48]]) {
+    const destination = path.join(root, name);
+    if (!fs.existsSync(destination)) continue;
+    image('-background', 'none', svg, '-resize', Math.round(size * .76) + 'x', '-gravity', 'center',
+      '-extent', size + 'x' + size, destination);
+  }
+
   const previews = list(path.join(root, 'assets')).filter(file => /^og-image(?:-[a-z]{2})?\.(?:jpe?g|png|webp)$/i.test(path.basename(file)));
   for (const preview of previews) {
     const size = image(preview, '-format', '%wx%h', 'info:');
     const background = image(preview, '-format', '%[pixel:p{0,0}]', 'info:');
     const width = Math.round(Number(size.split('x')[0]) * 0.28);
-    fs.writeFileSync(svg, logo.replace('fill="#000"', 'fill="#fff"')
-      .replace('<svg ', '<svg width="104" height="84" '));
+    writeMark('#fff');
     image('-background', 'none', svg, '-resize', width + 'x', badge);
     image('-size', size, 'xc:' + background, badge, '-gravity', 'center', '-composite', '-quality', '92', preview);
   }
   console.log('Rebranded ' + previews.length + ' social preview images.');
-  for (const { kit, box: [x, y, width, height], ink, tilt } of photoBadges) {
+  const galleryPhotos = [
+    ['gal-office-brand-screens', [
+      [[161, 96, 36, 38], '#e85676', -10, 21],
+      [[160, 219, 36, 36], '#e85676', 0, 21],
+      [[243, 251, 23, 14], '#aa4b5e', 0, 12],
+    ]],
+    ['gal-office-camera-rack', [
+      [[170, 287, 41, 46], '#e4eaff', 0, 32],
+    ]],
+    ['gal-workshop-bench-cameras', [
+      [[108, 161, 15, 8], '#d3d5f7', 0, 7],
+      [[177, 155, 17, 8], '#d3d5f7', 0, 7],
+      [[238, 154, 14, 8], '#d3d5f7', 0, 7],
+    ]],
+  ];
+  for (const [name, badges] of galleryPhotos) {
+    const destination = path.join(photoDir, name + '.webp');
+    if (!fs.existsSync(destination)) continue;
+    assert.equal(image(destination, '-format', '%wx%h', 'info:'), '520x347', name);
+    let source = destination;
+    for (const [index, [box, ink, tilt, width]] of badges.entries()) {
+      const output = path.join(temp, 'gallery-' + index + '.png');
+      replacePhotoBadge(source, output, box, ink, tilt, width);
+      source = output;
+    }
+    image(source, '-quality', '93', destination);
+  }
+
+  for (const { kit, box, ink, tilt } of photoBadges) {
     const base = 'capture-kit-' + kit;
     const original = path.join(photoDir, base + '.webp');
     assert.equal(image(original, '-format', '%wx%h', 'info:'), '1100x688', base);
-    const crop = row => width + 'x1+' + x + '+' + row;
-    image('(', original, '-crop', crop(y - 1), '+repage', ')',
-      '(', original, '-crop', crop(y + height), '+repage', ')',
-      '-append', '-filter', 'Triangle', '-resize', width + 'x' + height + '!', patch);
-    fs.writeFileSync(svg, logo.replace('fill="#000"', 'fill="' + ink + '"')
-      .replace('<svg ', '<svg width="104" height="84" '));
-    image('-background', 'none', svg, '-resize', (width - 9) + 'x', '-rotate', String(tilt), '+repage', badge);
-    const [badgeWidth, badgeHeight] = image(badge, '-format', '%w %h', 'info:').split(' ').map(Number);
-    const offset = (left, top) => '+' + left + '+' + top;
-    image(original, patch, '-geometry', offset(x, y), '-composite',
-      badge, '-geometry', offset(x + Math.round((width - badgeWidth) / 2), y + Math.round((height - badgeHeight) / 2)),
-      '-composite', repaired);
+    replacePhotoBadge(original, repaired, box, ink, tilt, box[2] - 9);
     for (const variant of ['', '-640', '-960']) {
       const destination = path.join(photoDir, base + variant + '.webp');
       const size = image(destination, '-format', '%wx%h', 'info:');
