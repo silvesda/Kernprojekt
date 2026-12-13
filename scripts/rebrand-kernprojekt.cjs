@@ -320,7 +320,7 @@ for (const file of list(root)) {
     }
     const version = process.env.GITHUB_SHA?.slice(0, 10);
     if (version) {
-      result = result.replace(/\b(kernprojekt-brand\.css|og-image(?:-[a-z]{2})?\.jpg|gal-(?:office-brand-screens|office-camera-rack|workshop-bench-cameras)\.webp|(?:capture-kit-[sml]|sys-(?:live-timelapse|security|access)|sec-(?:fix|panorama|ptz|thermal|psa))(?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
+      result = result.replace(/\b(kernprojekt-brand\.css|og-image(?:-[a-z]{2})?\.jpg|(?:gal-(?:office-brand-screens|office-camera-rack|office-display-kernprojekt|office-glass-lab|workshop-bench-cameras)|onboarding-screen|film-2min-de)\.webp|(?:capture-kit-[sml]|sys-(?:live-timelapse|security|access)|sec-(?:fix|panorama|ptz|thermal|psa)|set-(?:bullet|panorama|solar)|platform-dash-de)(?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
     }
     result = result.replace(/(<div\b[^>]*class="foot-word"[^>]*>)\s*<img\b[^>]*>/gi,
       (_, opening) => opening + '<img loading="lazy" decoding="async" src="' + from(name, 'assets/kernprojekt-logo.svg') + '" alt="">');
@@ -463,6 +463,12 @@ try {
       [[160, 219, 36, 36], '#e85676', 0, 21],
       [[243, 251, 23, 14], '#aa4b5e', 0, 12],
     ]],
+    ['gal-office-display-kernprojekt', [
+      [[177, 110, 73, 49], '#e76f8e', 0, 34],
+    ]],
+    ['gal-office-glass-lab', [
+      [[67, 159, 15, 17], '#e4eaff', 0, 11],
+    ]],
     ['gal-office-camera-rack', [
       [[170, 287, 41, 46], '#e4eaff', 0, 32],
     ]],
@@ -484,6 +490,29 @@ try {
     }
     image(source, '-quality', '93', destination);
   }
+
+  const onboarding = path.join(photoDir, 'onboarding-screen.webp');
+  assert.equal(image(onboarding, '-format', '%wx%h', 'info:'), '554x415');
+  replacePhotoBadge(onboarding, repaired, [171, 135, 92, 61], '#e76f8e', 0, 43);
+  image(repaired, '-quality', '93', onboarding);
+
+  const poster = path.join(photoDir, 'film-2min-de.webp');
+  assert.equal(image(poster, '-format', '%wx%h', 'info:'), '1280x720');
+  let posterSource = poster;
+  const posterMarks = [
+    [112, 141], [260, 141], [389, 141], [514, 141], [673, 141], [843, 141], [1010, 141],
+    [257, 177], [466, 177], [568, 177], [754, 177], [935, 177],
+    [79, 281], [461, 301], [870, 299],
+  ];
+  for (const [index, [x, y]] of posterMarks.entries()) {
+    const output = path.join(temp, 'poster-' + index % 2 + '.png');
+    replacePhotoBadge(posterSource, output, [x - 7, y - 7, 14, 15], '#c82d46', 0, 10);
+    posterSource = output;
+  }
+  const posterBackground = image(poster, '-format', '%[pixel:p{530,34}]', 'info:');
+  image(posterSource, '-fill', posterBackground, '-draw', 'rectangle 545,23 734,43', '-font',
+    'DejaVu-Sans-Bold', '-pointsize', '15', '-kerning', '1.1', '-fill', '#c52f47',
+    '-gravity', 'north', '-annotate', '+0+24', 'KERNPROJEKT PLATTFORM', '-quality', '94', poster);
 
   function writePhotoVariants(name) {
     for (const variant of ['', '-640', '-960']) {
@@ -514,6 +543,18 @@ try {
     const original = path.join(photoDir, name + '.webp');
     assert.equal(image(original, '-format', '%wx%h', 'info:'), '1280x800', name);
     replacePhotoBadge(original, repaired, box, '#626262', 4, 41, true);
+    writePhotoVariants(name);
+  }
+
+  for (const [name, size, box, ink, tilt, width, darkInkOnly] of [
+    ['set-bullet', '1280x800', [480, 589, 155, 48], '#626262', -4, 41, true],
+    ['set-panorama', '1280x800', [430, 573, 157, 44], '#626262', -4, 41, true],
+    ['set-solar', '645x616', [195, 553, 41, 43], '#626262', 0, 27, true],
+    ['platform-dash-de', '1280x875', [21, 28, 22, 22], '#fff', 0, 16, false],
+  ]) {
+    const original = path.join(photoDir, name + '.webp');
+    assert.equal(image(original, '-format', '%wx%h', 'info:'), size, name);
+    replacePhotoBadge(original, repaired, box, ink, tilt, width, darkInkOnly);
     writePhotoVariants(name);
   }
 
