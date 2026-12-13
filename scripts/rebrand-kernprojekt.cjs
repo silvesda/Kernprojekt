@@ -263,7 +263,7 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
   let html=fs.readFileSync(file,'utf8');
   const links=[['de/index.html','Home'],['de/systeme/video-tuerme.html','Video-Türme'],['de/kontakt.html','Kontakt']].filter(([target])=>fs.existsSync(path.join(root,target)));
   const nav='<nav class="kp-restored-nav" aria-label="Hauptnavigation">'+links.map(([target,label])=>'<a href="'+from(name,target)+'"'+(name===target?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
-  html=html.replace(/(<(?:header|div)\b[^>]*\bid="hd"[^>]*>[\s\S]*?)<nav\b[^>]*>[\s\S]*?<\/nav>/i,'$1'+nav);
+  html=html.replace(/(<(?:header|div)\b[^>]*\bid="hd"[^>]*>[\s\S]*?)<nav\b([^>]*)>[\s\S]*?<\/nav>/i,(_,prefix,attrs)=>prefix+'<nav'+attrs+'>'+links.map(([target,label])=>'<a href="'+from(name,target)+'"'+(name===target?' class="on"':'')+'>'+label+'</a>').join(" ")+'</nav>');
   fs.writeFileSync(file,html);
  }
  fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'),'\n@media(min-width:900px){#hd .kp-restored-nav{display:flex!important;align-items:center;justify-content:center;gap:28px;flex:1;visibility:visible!important;opacity:1!important}#hd .kp-restored-nav a{display:inline-flex!important;white-space:nowrap;color:inherit;text-decoration:none;font-size:15px}#hd .kp-restored-nav a[aria-current="page"]{font-weight:800}}@media(max-width:899px){#hd .kp-restored-nav{display:none!important}}\n');
