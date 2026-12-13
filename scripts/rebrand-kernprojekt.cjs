@@ -237,3 +237,20 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
  }
  console.log('Verified legacy inline SVG marks replaced: '+count);
 }
+
+ // Remove inherited customer reference carousels, across all locales.
+{
+ let count=0;
+ for(const file of list(root)){
+   if(!file.endsWith('.html')) continue;
+   const before=fs.readFileSync(file,'utf8');
+   let after=before.replace(/<section\b[^>]*>(?:(?!<\/?section\b)[\s\S])*<\/section>/gi,section=>{
+     if(!/<div\b[^>]*class="[^"]*\btrack\b[^"]*"[^>]*>/i.test(section)||! /\/logos2\//i.test(section)) return section;
+     count++;return '';
+   });
+   after=after.replace(/<div\b[^>]*class="[^"]*\btrack\b[^"]*"[^>]*>\s*(?:<img\b[^>]*>\s*)+<\/div>/gi,tag=>{if(!/\/logos2\//i.test(tag))return tag;count++;return '';});
+   after=after.replace(/<img\b[^>]*\bsrc=["'][^"']*\/logos2\/[^"']*["'][^>]*>/gi,()=>{count++;return '';});
+   if(after!==before)fs.writeFileSync(file,after);
+ }
+ console.log('Inherited reference sections and images removed: '+count);
+}
