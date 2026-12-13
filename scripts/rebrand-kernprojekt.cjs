@@ -320,7 +320,7 @@ for (const file of list(root)) {
     }
     const version = process.env.GITHUB_SHA?.slice(0, 10);
     if (version) {
-      result = result.replace(/\b(kernprojekt-brand\.css|og-image(?:-[a-z]{2})?\.jpg|gal-(?:office-brand-screens|office-camera-rack|workshop-bench-cameras)\.webp|(?:capture-kit-[sml]|sys-(?:live-timelapse|security|access))(?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
+      result = result.replace(/\b(kernprojekt-brand\.css|og-image(?:-[a-z]{2})?\.jpg|gal-(?:office-brand-screens|office-camera-rack|workshop-bench-cameras)\.webp|(?:capture-kit-[sml]|sys-(?:live-timelapse|security|access)|sec-(?:fix|panorama|ptz|thermal|psa))(?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
     }
     result = result.replace(/(<div\b[^>]*class="foot-word"[^>]*>)\s*<img\b[^>]*>/gi,
       (_, opening) => opening + '<img loading="lazy" decoding="async" src="' + from(name, 'assets/kernprojekt-logo.svg') + '" alt="">');
@@ -333,6 +333,10 @@ for (const file of list(root)) {
     if (Object.entries(pages).some(([locale, page]) => name === locale + '/' + page.quote)) {
       result = result.replace(/(<form\b[^>]*\baction=)(["'])#\2/i, '$1"' + formspree + '"');
       result = result.replace('if(!r.ok||!j.ok)throw 0;', 'if(!r.ok||j.ok===false)throw 0;');
+      if (version) {
+        result = result.replace(/P\+s\[2\]\+'\.webp|pic\.src=P\+o\[2\]\+'\.webp|\[S\.purpose\|\|'tl'\]\+'\.webp/g,
+          src => src + '?v=' + version);
+      }
       assert.ok(result.includes('action="' + formspree + '"') && result.includes('fetch("' + formspree + '"'), name);
     }
   } else if (name.endsWith('.xml')) {
@@ -408,17 +412,23 @@ try {
     .replace('<svg ', '<svg width="104" height="84" '));
 
   function replacePhotoBadge(source, output, [x, y, width, height], ink, tilt, markWidth, darkInkOnly = false) {
-    const crop = row => width + 'x1+' + x + '+' + row;
-    image('(', source, '-crop', crop(y - 1), '+repage', ')',
-      '(', source, '-crop', crop(y + height), '+repage', ')',
-      '-append', '-filter', 'Triangle', '-resize', width + 'x' + height + '!', patch);
+    const patchSize = width + 'x' + height;
     let surface = patch;
     if (darkInkOnly) {
-      image(source, '-crop', width + 'x' + height + '+' + x + '+' + y, '+repage',
-        '-colorspace', 'gray', '-threshold', '69%', '-negate', '-morphology', 'Dilate', 'Disk:2',
+      const column = x => '1x' + height + '+' + x + '+' + y;
+      image('(', source, '-crop', column(x - 1), '+repage', ')',
+        '(', source, '-crop', column(x + width), '+repage', ')',
+        '+append', '-filter', 'Triangle', '-resize', patchSize + '!', patch);
+      image(source, '-crop', patchSize + '+' + x + '+' + y, '+repage',
+        '-colorspace', 'gray', '-threshold', '81%', '-negate', '-morphology', 'Dilate', 'Disk:3',
         '-blur', '0x0.6', mask);
       image(patch, mask, '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', maskedPatch);
       surface = maskedPatch;
+    } else {
+      const row = y => width + 'x1+' + x + '+' + y;
+      image('(', source, '-crop', row(y - 1), '+repage', ')',
+        '(', source, '-crop', row(y + height), '+repage', ')',
+        '-append', '-filter', 'Triangle', '-resize', patchSize + '!', patch);
     }
     writeMark(ink);
     image('-background', 'none', svg, '-resize', markWidth + 'x', '-rotate', String(tilt), '+repage', badge);
@@ -478,6 +488,7 @@ try {
   function writePhotoVariants(name) {
     for (const variant of ['', '-640', '-960']) {
       const destination = path.join(photoDir, name + variant + '.webp');
+      if (!fs.existsSync(destination)) continue;
       const size = image(destination, '-format', '%wx%h', 'info:');
       image(repaired, '-resize', size + '!', '-quality', '90', destination);
     }
@@ -494,6 +505,11 @@ try {
     ['sys-live-timelapse', [650, 546, 157, 52]],
     ['sys-security', [703, 519, 156, 53]],
     ['sys-access', [650, 546, 157, 52]],
+    ['sec-fix', [697, 518, 156, 55]],
+    ['sec-panorama', [682, 553, 159, 58]],
+    ['sec-ptz', [660, 518, 157, 55]],
+    ['sec-thermal', [703, 519, 156, 53]],
+    ['sec-psa', [650, 532, 160, 55]],
   ]) {
     const original = path.join(photoDir, name + '.webp');
     assert.equal(image(original, '-format', '%wx%h', 'info:'), '1280x800', name);
