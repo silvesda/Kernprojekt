@@ -320,7 +320,7 @@ for (const file of list(root)) {
     }
     const version = process.env.GITHUB_SHA?.slice(0, 10);
     if (version) {
-      result = result.replace(/\b(kernprojekt-brand\.css|og-image(?:-[a-z]{2})?\.jpg|gal-(?:office-brand-screens|office-camera-rack|workshop-bench-cameras)\.webp|capture-kit-[sml](?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
+      result = result.replace(/\b(kernprojekt-brand\.css|og-image(?:-[a-z]{2})?\.jpg|gal-(?:office-brand-screens|office-camera-rack|workshop-bench-cameras)\.webp|(?:capture-kit-[sml]|sys-(?:live-timelapse|security|access))(?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
     }
     result = result.replace(/(<div\b[^>]*class="foot-word"[^>]*>)\s*<img\b[^>]*>/gi,
       (_, opening) => opening + '<img loading="lazy" decoding="async" src="' + from(name, 'assets/kernprojekt-logo.svg') + '" alt="">');
@@ -342,6 +342,11 @@ for (const file of list(root)) {
     });
   }
   if (knownLogoFile.test(name)) result = logo;
+  result = result.replace(/<path transform="translate\(4,12\) scale\(\.92\)" d="M0 49\.8109L16\.9102 49\.8107[^"]+"/g,
+    () => {
+      inlineMarks++;
+      return '<path transform="translate(4,18) scale(.404)" d="' + markPath + '"';
+    });
   result = result.replace(embeddedSvg, svg => {
     if (!legacyMark.test(svg)) return svg;
     inlineMarks++;
@@ -397,19 +402,29 @@ try {
   const badge = path.join(temp, 'badge.png');
   const repaired = path.join(temp, 'repaired.png');
   const patch = path.join(temp, 'patch.png');
+  const mask = path.join(temp, 'mask.png');
+  const maskedPatch = path.join(temp, 'masked-patch.png');
   const writeMark = (ink) => fs.writeFileSync(svg, logo.replace('fill="#000"', 'fill="' + ink + '"')
     .replace('<svg ', '<svg width="104" height="84" '));
 
-  function replacePhotoBadge(source, output, [x, y, width, height], ink, tilt, markWidth) {
+  function replacePhotoBadge(source, output, [x, y, width, height], ink, tilt, markWidth, darkInkOnly = false) {
     const crop = row => width + 'x1+' + x + '+' + row;
     image('(', source, '-crop', crop(y - 1), '+repage', ')',
       '(', source, '-crop', crop(y + height), '+repage', ')',
       '-append', '-filter', 'Triangle', '-resize', width + 'x' + height + '!', patch);
+    let surface = patch;
+    if (darkInkOnly) {
+      image(source, '-crop', width + 'x' + height + '+' + x + '+' + y, '+repage',
+        '-colorspace', 'gray', '-threshold', '69%', '-negate', '-morphology', 'Dilate', 'Disk:2',
+        '-blur', '0x0.6', mask);
+      image(patch, mask, '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', maskedPatch);
+      surface = maskedPatch;
+    }
     writeMark(ink);
     image('-background', 'none', svg, '-resize', markWidth + 'x', '-rotate', String(tilt), '+repage', badge);
     const [badgeWidth, badgeHeight] = image(badge, '-format', '%w %h', 'info:').split(' ').map(Number);
     const offset = (left, top) => '+' + left + '+' + top;
-    image(source, patch, '-geometry', offset(x, y), '-composite',
+    image(source, surface, '-geometry', offset(x, y), '-composite',
       badge, '-geometry', offset(x + Math.round((width - badgeWidth) / 2), y + Math.round((height - badgeHeight) / 2)),
       '-composite', output);
   }
@@ -460,18 +475,33 @@ try {
     image(source, '-quality', '93', destination);
   }
 
-  for (const { kit, box, ink, tilt } of photoBadges) {
-    const base = 'capture-kit-' + kit;
-    const original = path.join(photoDir, base + '.webp');
-    assert.equal(image(original, '-format', '%wx%h', 'info:'), '1100x688', base);
-    replacePhotoBadge(original, repaired, box, ink, tilt, box[2] - 9);
+  function writePhotoVariants(name) {
     for (const variant of ['', '-640', '-960']) {
-      const destination = path.join(photoDir, base + variant + '.webp');
+      const destination = path.join(photoDir, name + variant + '.webp');
       const size = image(destination, '-format', '%wx%h', 'info:');
       image(repaired, '-resize', size + '!', '-quality', '90', destination);
     }
   }
+  for (const { kit, box, ink, tilt } of photoBadges) {
+    const name = 'capture-kit-' + kit;
+    const original = path.join(photoDir, name + '.webp');
+    assert.equal(image(original, '-format', '%wx%h', 'info:'), '1100x688', name);
+    replacePhotoBadge(original, repaired, box, ink, tilt, box[2] - 9);
+    writePhotoVariants(name);
+  }
+
+  for (const [name, box] of [
+    ['sys-live-timelapse', [650, 546, 157, 52]],
+    ['sys-security', [703, 519, 156, 53]],
+    ['sys-access', [650, 546, 157, 52]],
+  ]) {
+    const original = path.join(photoDir, name + '.webp');
+    assert.equal(image(original, '-format', '%wx%h', 'info:'), '1280x800', name);
+    replacePhotoBadge(original, repaired, box, '#626262', 4, 41, true);
+    writePhotoVariants(name);
+  }
+
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }
-console.log('Rebranded three camera photos and their responsive variants.');
+console.log('Rebranded camera and configurator photos and their responsive variants.');
