@@ -179,3 +179,20 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
 
  // Replace the legacy badge dot graphic using the verified HTML class.
  fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'), '\n.badge .dot{display:inline-block!important;width:14px!important;height:14px!important;border:0!important;border-radius:0!important;background:currentColor!important;box-shadow:none!important;mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;-webkit-mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;animation:none!important}.badge .dot::before,.badge .dot::after{content:none!important;display:none!important}\n');
+
+ // Restore the name beside the header symbol and connect contact preview forms.
+{
+  for(const file of list(root)){
+    if(!file.endsWith('.html')) continue;
+    let html=fs.readFileSync(file,'utf8');
+    html=html.replace(/<header\b[\s\S]*?<\/header>/gi, header=>header.replace(/(<img\b[^>]*class="kernprojekt-symbol"[^>]*>)/i,'$1<span class="kernprojekt-header-name">Kernprojekt</span>'));
+    if(/^(de\/kontakt|(?:en|fr|it)\/contact|it\/contatto)\.html$/.test(relative(file))){
+      html=html.replace(/<script\b[^>]*>[^<]*data-preview-form[\s\S]*?<\/script>/gi,'');
+      html=html.replace(/<form\b[^>]*>/gi,tag=>tag.replace(/\s(?:action|method|onsubmit|data-preview-form)(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi,'').replace(/>$/,' action="https://formspree.io/f/mnpvnprk" method="POST">'));
+      html=html.replace(/form-action 'self'(?! https:\/\/formspree\.io)/g,"form-action 'self' https://formspree.io");
+      console.log('Contact form routing: '+relative(file)+' forms='+ (html.match(/<form\b/g)||[]).length);
+    }
+    fs.writeFileSync(file,html);
+  }
+  fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'),'\n.kernprojekt-header-name{font-family:Manrope,Inter,system-ui,sans-serif;font-weight:800;font-size:26px;letter-spacing:-.055em;line-height:1;color:inherit;white-space:nowrap;margin-left:8px}header a:has(>.kernprojekt-header-name){display:inline-flex;align-items:center;text-decoration:none}@media(max-width:600px){.kernprojekt-header-name{font-size:21px}}\n');
+}
