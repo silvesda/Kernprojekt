@@ -268,3 +268,18 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
  }
  fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'),'\n@media(min-width:900px){#hd .kp-restored-nav{display:flex!important;align-items:center;justify-content:center;gap:28px;flex:1;visibility:visible!important;opacity:1!important}#hd .kp-restored-nav a{display:inline-flex!important;white-space:nowrap;color:inherit;text-decoration:none;font-size:15px}#hd .kp-restored-nav a[aria-current="page"]{font-weight:800}}@media(max-width:899px){#hd .kp-restored-nav{display:none!important}}\n');
 }
+
+ // Simplify German footer to the same surviving destinations as the header.
+{
+ for(const file of list(root)){
+  const name=relative(file);
+  if(!/^de\/.*\.html$/.test(name))continue;
+  let html=fs.readFileSync(file,'utf8');
+  const link=(target,label)=>fs.existsSync(path.join(root,target))?'<a href="'+from(name,target)+'">'+label+'</a>':'';
+  const main=[['de/index.html','Home'],['de/systeme/video-tuerme.html','Video-Türme'],['de/kontakt.html','Kontakt'],['de/konfigurator.html','Offerte anfragen']].map(x=>link(...x)).join('');
+  const legal=[['de/datenschutz.html','Datenschutz'],['de/impressum.html','Impressum'],['de/agb.html','AGB']].map(x=>link(...x)).join('');
+  html=html.replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi,'<footer class="kp-clean-footer"><div class="kp-footer-main"><a class="kp-footer-brand" href="'+from(name,'de/index.html')+'"><img src="'+from(name,'assets/kernprojekt-logo.svg')+'" alt="" width="34" height="28">Kernprojekt</a><nav aria-label="Footer">'+main+'</nav></div><div class="kp-footer-bottom"><span>© 2026 Kernprojekt · Alle Rechte vorbehalten</span><nav aria-label="Rechtliches">'+legal+'</nav><a href="#">Nach oben ↑</a></div></footer>');
+  fs.writeFileSync(file,html);
+ }
+ fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'),'\nfooter.kp-clean-footer{background:#fff;color:#171b19;padding:40px 5% 20px;border-top:1px solid #eee;min-height:0} .kp-footer-main,.kp-footer-bottom{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;max-width:1400px;margin:auto}.kp-clean-footer nav{display:flex!important;flex-wrap:wrap;gap:24px}.kp-clean-footer a{color:inherit;text-decoration:none}.kp-clean-footer a::before,.kp-clean-footer a::after{content:none!important}.kp-footer-brand{display:inline-flex;align-items:center;gap:8px;font:800 26px Manrope,system-ui,sans-serif;letter-spacing:-.05em}.kp-footer-bottom{border-top:1px solid #eee;margin-top:30px;padding-top:20px;font-size:13px;color:#666}@media(max-width:600px){.kp-footer-main,.kp-footer-bottom{align-items:flex-start;flex-direction:column;gap:18px}.kp-clean-footer nav{gap:16px}}\n');
+}
