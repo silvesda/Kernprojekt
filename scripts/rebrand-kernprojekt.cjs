@@ -217,3 +217,6 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
  assert.ok(fs.existsSync(path.join(root,'de/systeme/video-tuerme.html')));
  console.log('Retired German sections removed; video towers retained.');
 }
+
+ // Replace the navigation pseudo-element brand graphic.
+ fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'), '\n#hd > div > nav > a.mhas::before{content:""!important;background:currentColor!important;mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;-webkit-mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;border:0!important;border-radius:0!important;box-shadow:none!important}\n');
