@@ -190,7 +190,14 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
     if(/^(de\/kontakt|(?:en|fr|it)\/contact|it\/contatto)\.html$/.test(relative(file))){
       html=html.replace(/<script\b[^>]*>[^<]*data-preview-form[\s\S]*?<\/script>/gi,'');
       html=html.replace(/<form\b[^>]*>/gi,tag=>tag.replace(/\s(?:action|method|onsubmit|data-preview-form)(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi,'').replace(/>$/,' action="' + formspree + '" method="POST">'));
-      html=html.replace(/form-action 'self'(?! https:\/\/formspree\.io)/g,"form-action 'self' https://formspree.io");
+      html = html.replace(/(<script\b[^>]*>)\s*\/\* form -> contact\.php \*\/([\s\S]*?)(<\/script>)/gi,
+        (_, opening, script, closing) => opening + script
+          .replace("headers:{'X-Requested-With':'XMLHttpRequest'}", "headers:{Accept:'application/json'}")
+          .replace("return r.json().catch(function(){return{ok:r.ok}})", "if(!r.ok)throw 0;return r.json().catch(function(){return{ok:true}})")
+          .replace("if(!j.ok)throw 0;", "if(j.ok===false)throw 0;") + closing);
+      html = html.replace(/\bname="company_website"/g, 'name="_gotcha"');
+      assert.ok(html.includes('action="' + formspree + '"'), relative(file));
+      assert.doesNotMatch(html, /\/\* form -> contact\.php \*\//, relative(file));
       console.log('Contact form routing: '+relative(file)+' forms='+ (html.match(/<form\b/g)||[]).length);
     }
     fs.writeFileSync(file,html);
@@ -314,9 +321,15 @@ for (const file of list(root)) {
     }
     result = result.replace(/(<div\b[^>]*class="foot-word"[^>]*>)\s*<img\b[^>]*>/gi,
       (_, opening) => opening + '<img loading="lazy" decoding="async" src="' + from(name, 'assets/kernprojekt-logo.svg') + '" alt="">');
+    if (/^(?:de\/kontakt|(?:en|fr|it)\/contact|it\/contatto)\.html$/.test(name) ||
+        Object.entries(pages).some(([locale, page]) => name === locale + '/' + page.quote)) {
+      result = result.replace(/(form-action )'(?:none|self)'(?: https:\/\/formspree\.io)?/g, '$1https://formspree.io');
+      result = result.replace(/connect-src 'self'(?! https:\/\/formspree\.io)/g, "connect-src 'self' https://formspree.io");
+      assert.match(result, /form-action https:\/\/formspree\.io; connect-src 'self' https:\/\/formspree\.io/, name);
+    }
     if (Object.entries(pages).some(([locale, page]) => name === locale + '/' + page.quote)) {
       result = result.replace(/(<form\b[^>]*\baction=)(["'])#\2/i, '$1"' + formspree + '"');
-      result = result.replace(/form-action 'self'(?! https:\/\/formspree\.io)/g, "form-action 'self' https://formspree.io");
+      result = result.replace('if(!r.ok||!j.ok)throw 0;', 'if(!r.ok||j.ok===false)throw 0;');
       assert.ok(result.includes('action="' + formspree + '"') && result.includes('fetch("' + formspree + '"'), name);
     }
   } else if (name.endsWith('.xml')) {
