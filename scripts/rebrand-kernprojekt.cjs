@@ -317,7 +317,7 @@ for (const file of list(root)) {
     if (name.startsWith('de/')) result = updateGermanLayout(result, name);
     const version = process.env.GITHUB_SHA?.slice(0, 10);
     if (version) {
-      result = result.replace(/\b(kernprojekt-brand\.css|capture-kit-[sml](?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
+      result = result.replace(/\b(kernprojekt-brand\.css|og-image(?:-[a-z]{2})?\.jpg|capture-kit-[sml](?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
     }
     result = result.replace(/(<div\b[^>]*class="foot-word"[^>]*>)\s*<img\b[^>]*>/gi,
       (_, opening) => opening + '<img loading="lazy" decoding="async" src="' + from(name, 'assets/kernprojekt-logo.svg') + '" alt="">');
@@ -393,6 +393,17 @@ try {
   const badge = path.join(temp, 'badge.png');
   const repaired = path.join(temp, 'repaired.png');
   const patch = path.join(temp, 'patch.png');
+  const previews = list(path.join(root, 'assets')).filter(file => /^og-image(?:-[a-z]{2})?\.(?:jpe?g|png|webp)$/i.test(path.basename(file)));
+  for (const preview of previews) {
+    const size = image(preview, '-format', '%wx%h', 'info:');
+    const background = image(preview, '-format', '%[pixel:p{0,0}]', 'info:');
+    const width = Math.round(Number(size.split('x')[0]) * 0.28);
+    fs.writeFileSync(svg, logo.replace('fill="#000"', 'fill="#fff"')
+      .replace('<svg ', '<svg width="104" height="84" '));
+    image('-background', 'none', svg, '-resize', width + 'x', badge);
+    image('-size', size, 'xc:' + background, badge, '-gravity', 'center', '-composite', '-quality', '92', preview);
+  }
+  console.log('Rebranded ' + previews.length + ' social preview images.');
   for (const { kit, box: [x, y, width, height], ink, tilt } of photoBadges) {
     const base = 'capture-kit-' + kit;
     const original = path.join(photoDir, base + '.webp');
