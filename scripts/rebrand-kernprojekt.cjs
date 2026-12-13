@@ -152,3 +152,27 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
   }
   console.log('Brand grammar audit: ' + checked + ' HTML pages checked, ' + changed + ' updated.');
 }
+
+// Install the standalone K mark in all generated pages and logo assets.
+{
+  const svg = fs.readFileSync(path.resolve(__dirname, '..', 'kernprojekt-logo.svg'), 'utf8');
+  const asset = path.join(root, 'assets', 'kernprojekt-logo.svg');
+  fs.writeFileSync(asset, svg);
+  fs.writeFileSync(path.join(root, 'assets', 'kernprojekt-icon.svg'), svg);
+  let count = 0;
+  for (const file of list(root)) {
+    const name = relative(file);
+    if (/\.svg$/i.test(name) && /(?:kernprojekt|brand)[-_].*(?:logo|horizontal|mark)|(?:logo|mark)[-_].*kernprojekt/i.test(name) && file !== asset) fs.writeFileSync(file, svg);
+    if (!name.endsWith('.html')) continue;
+    let html = fs.readFileSync(file, 'utf8');
+    const src = from(name, 'assets/kernprojekt-logo.svg');
+    html = html.replace(/<span class="kernprojekt-wordmark">kernprojekt<\/span>/gi, '<img class="kernprojekt-symbol" src="' + src + '" alt="kernprojekt">');
+    html = html.replace(/<img\b[^>]*>/gi, tag => /(?:src|alt)="[^"]*(?:kernprojekt[-_](?:horizontal|logo|mark)|(?:logo|mark)[-_]kernprojekt)[^"]*"/i.test(tag) ? tag.replace(/\bsrc="[^"]*"/i, 'src="' + src + '"').replace(/\bsrcset="[^"]*"/gi, '') : tag);
+    // Brand badges use a small inline SVG immediately before their label.
+    html = html.replace(/(<(?:span|div|a|button)\b[^>]*class="[^"]*(?:badge|eyebrow|pill|kicker|tag)[^"]*"[^>]*>\s*)<svg\b[^>]*>[\s\S]*?<\/svg>(?=\s*(?:So funktioniert es|How it works|Comment ça marche|Come funziona))/gi, '$1<img class="kernprojekt-badge-symbol" src="' + src + '" alt="">');
+    fs.writeFileSync(file, html);
+    count++;
+  }
+  fs.appendFileSync(path.join(root, 'assets/kernprojekt-brand.css'), '\n.kernprojekt-symbol{display:inline-block;width:34px;height:28px;object-fit:contain;vertical-align:middle}footer .kernprojekt-symbol{filter:brightness(0) invert(1)}.kernprojekt-badge-symbol{display:inline-block;width:14px;height:14px;object-fit:contain;vertical-align:middle}\n');
+  console.log('K logo installed; HTML pages processed: ' + count);
+}
