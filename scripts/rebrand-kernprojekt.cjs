@@ -1,8 +1,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { execFileSync, spawnSync } = require('node:child_process');
+const os = require('node:os');
 
 const root = path.resolve(process.argv[2] || '_site');
+const formspree = 'https://formspree.io/f/mnpvnprk';
 const pages = {
   de: { quote: 'konfigurator.html', contact: 'Kontakt', terms: 'Die AGB für kernprojekt sind in Vorbereitung.', imprint: 'Das Impressum für kernprojekt ist in Vorbereitung.', privacy: 'Offertanfragen werden über Formspree an kernprojekt zugestellt. Die vollständige Datenschutzerklärung ist in Vorbereitung.' },
   en: { quote: 'configurator.html', contact: 'Contact', terms: 'The terms for kernprojekt are being prepared.', imprint: 'The legal notice for kernprojekt is being prepared.', privacy: 'Quote requests are sent to kernprojekt through Formspree. The full privacy notice is being prepared.' },
@@ -173,13 +176,11 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
     fs.writeFileSync(file, html);
     count++;
   }
-  fs.appendFileSync(path.join(root, 'assets/kernprojekt-brand.css'), '\n.kernprojekt-symbol{display:inline-block;width:34px;height:28px;object-fit:contain;vertical-align:middle}footer .kernprojekt-symbol{filter:brightness(0) invert(1)}.kernprojekt-badge-symbol{display:inline-block;width:14px;height:14px;object-fit:contain;vertical-align:middle}\n');
+  fs.appendFileSync(path.join(root, 'assets/kernprojekt-brand.css'), '\n.kernprojekt-symbol{display:inline-block;width:34px;height:28px;object-fit:contain;vertical-align:middle}.kernprojekt-badge-symbol{display:inline-block;width:14px;height:14px;object-fit:contain;vertical-align:middle}\n');
   console.log('K logo installed; HTML pages processed: ' + count);
 }
 
- // Replace the legacy badge dot graphic using the verified HTML class.
- fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'), '\n.badge .dot{display:inline-block!important;width:14px!important;height:14px!important;border:0!important;border-radius:0!important;background:currentColor!important;box-shadow:none!important;mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;-webkit-mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;animation:none!important}.badge .dot::before,.badge .dot::after{content:none!important;display:none!important}\n');
-
+ 
  // Restore the name beside the header symbol and connect contact preview forms.
 {
   for(const file of list(root)){
@@ -188,7 +189,7 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
     html=html.replace(/<header\b[\s\S]*?<\/header>/gi, header=>header.replace(/(<img\b[^>]*class="kernprojekt-symbol"[^>]*>)/i,'$1<span class="kernprojekt-header-name">Kernprojekt</span>'));
     if(/^(de\/kontakt|(?:en|fr|it)\/contact|it\/contatto)\.html$/.test(relative(file))){
       html=html.replace(/<script\b[^>]*>[^<]*data-preview-form[\s\S]*?<\/script>/gi,'');
-      html=html.replace(/<form\b[^>]*>/gi,tag=>tag.replace(/\s(?:action|method|onsubmit|data-preview-form)(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi,'').replace(/>$/,' action="https://formspree.io/f/mnpvnprk" method="POST">'));
+      html=html.replace(/<form\b[^>]*>/gi,tag=>tag.replace(/\s(?:action|method|onsubmit|data-preview-form)(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi,'').replace(/>$/,' action="' + formspree + '" method="POST">'));
       html=html.replace(/form-action 'self'(?! https:\/\/formspree\.io)/g,"form-action 'self' https://formspree.io");
       console.log('Contact form routing: '+relative(file)+' forms='+ (html.match(/<form\b/g)||[]).length);
     }
@@ -208,7 +209,7 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
    const resolveLink = href => {try{return new URL(href,'https://kernprojekt.ch/'+name).pathname.replace(/^\//,'');}catch{return '';}};
    html=html.replace(/<a\b[^>]*\bhref=(["'])(.*?)\1[^>]*>[\s\S]*?<\/a>/gi,(tag,q,href)=>{
      const target=resolveLink(href);
-     if(target==='de/systeme.html') return tag.replace(/\bhref=(["'])(.*?)\1/i,'href="'+from(name,'de/systeme/video-tuerme.html')+'"').replace(/>Systeme</g,'>Video-Türme<');
+     if (target === 'de/systeme.html') return tag.replace(/\bhref=(["'])(.*?)\1/i,'href="'+from(name,'de/systeme/video-tuerme.html')+'"').replace(/>Systeme</g,'>Video-Türme<');
      return retired(target)?'':tag;
    });
    if(file.endsWith('.xml')) html=html.replace(/<url\b[^>]*>[\s\S]*?<\/url>/gi,tag=>{const m=tag.match(/<loc>(.*?)<\/loc>/i);return m&&retired(resolveLink(m[1]))?'':tag;});
@@ -218,80 +219,190 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
  console.log('Retired German sections removed; video towers retained.');
 }
 
- // Replace the navigation pseudo-element brand graphic.
- fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'), '\n#hd > div > nav > a.mhas::before{content:""!important;background:currentColor!important;mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;-webkit-mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;border:0!important;border-radius:0!important;box-shadow:none!important}\n');
+// Remove inherited customer references from the export, including their landing
+// pages, teaser sections, menus, sitemap and original carousel images.
+const referenceRoute = /^(?:(?:de|en|fr|it)\/)?(?:referenzen|references|referenze|case-studies|realisations|progetti)(?:\.html$|\/)/i;
+const referenceLogo = /(?:^|\/)logos2\//i;
+const anchor = /<a\b[^>]*\bhref=(["'])(.*?)\1[^>]*>[\s\S]*?<\/a>/gi;
+const section = /<section\b[^>]*>(?:(?!<\/?section\b)[\s\S])*<\/section>/gi;
 
- // Replace complete inline SVG marks containing the verified legacy path.
-{
- let count=0;
- for(const file of list(root)){
-   if(!/\.(html|svg|js)$/i.test(file)) continue;
-   const before=fs.readFileSync(file,'utf8');
-   const after=before.replace(/<svg\b[^>]*>(?:(?!<\/?svg\b)[\s\S])*<\/svg>/gi,svg=>{
-     if(!/M16\.9\s+1\.6\s*L20\.7\s+7\.1\s+12\.7\s+22\.4\s*H6\.7\s*Z/i.test(svg)) return svg;
-     count++;
-     const opening=svg.match(/^<svg\b[^>]*>/i)[0].replace(/\sviewBox=(["']).*?\1/i,'').replace(/>$/,' viewBox="0 0 104 84">');
-     return opening+'<path fill="currentColor" d="M0 0H35V9L0 47ZM0 71L68 0H104L67 39L104 84H68L31 42V84H0Z"/></svg>';
-   });
-   if(after!==before) fs.writeFileSync(file,after);
- }
- console.log('Verified legacy inline SVG marks replaced: '+count);
+function targetOf(href, page) {
+  try {
+    const url = new URL(href, 'https://kernprojekt.ch/' + page);
+    return url.origin === 'https://kernprojekt.ch' ? url.pathname.slice(1) : '';
+  } catch {
+    return '';
+  }
 }
 
- // Remove inherited customer reference carousels, across all locales.
-{
- let count=0;
- for(const file of list(root)){
-   if(!file.endsWith('.html')) continue;
-   const before=fs.readFileSync(file,'utf8');
-   let after=before.replace(/<section\b[^>]*>(?:(?!<\/?section\b)[\s\S])*<\/section>/gi,section=>{
-     if(!/<div\b[^>]*class="[^"]*\btrack\b[^"]*"[^>]*>/i.test(section)||! /\/logos2\//i.test(section)) return section;
-     count++;return '';
-   });
-   after=after.replace(/<div\b[^>]*class="[^"]*\btrack\b[^"]*"[^>]*>\s*(?:<img\b[^>]*>\s*)+<\/div>/gi,tag=>{if(!/\/logos2\//i.test(tag))return tag;count++;return '';});
-   after=after.replace(/<img\b[^>]*\bsrc=["'][^"']*\/logos2\/[^"']*["'][^>]*>/gi,()=>{count++;return '';});
-   if(after!==before)fs.writeFileSync(file,after);
- }
- console.log('Inherited reference sections and images removed: '+count);
+for (const file of list(root)) {
+  const name = relative(file);
+  if (referenceRoute.test(name) || referenceLogo.test(name)) fs.unlinkSync(file);
 }
 
- // Restore a compact desktop navigation using only surviving German destinations.
-{
- for(const file of list(root)){
-  const name=relative(file);
-  if(!/^de\/.*\.html$/.test(name))continue;
-  let html=fs.readFileSync(file,'utf8');
-  const links=[['de/index.html','Home'],['de/systeme/video-tuerme.html','Video-Türme'],['de/kontakt.html','Kontakt']].filter(([target])=>fs.existsSync(path.join(root,target)));
-  const nav='<nav class="kp-restored-nav" aria-label="Hauptnavigation">'+links.map(([target,label])=>'<a href="'+from(name,target)+'"'+(name===target?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>';
-  html=html.replace(/(<(?:header|div)\b[^>]*\bid="hd"[^>]*>[\s\S]*?)<nav\b([^>]*)>[\s\S]*?<\/nav>/i,(_,prefix,attrs)=>prefix+'<nav'+attrs+'>'+links.map(([target,label])=>'<a href="'+from(name,target)+'"'+(name===target?' class="on"':'')+'>'+label+'</a>').join(" ")+'</nav>');
-  fs.writeFileSync(file,html);
- }
- fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'),'\n@media(min-width:900px){#hd .kp-restored-nav{display:flex!important;align-items:center;justify-content:center;gap:28px;flex:1;visibility:visible!important;opacity:1!important}#hd .kp-restored-nav a{display:inline-flex!important;white-space:nowrap;color:inherit;text-decoration:none;font-size:15px}#hd .kp-restored-nav a[aria-current="page"]{font-weight:800}}@media(max-width:899px){#hd .kp-restored-nav{display:none!important}}\n');
+const germanLinks = [
+  ['de/index.html', 'Home'],
+  ['de/systeme/video-tuerme.html', 'Video-Türme'],
+  ['de/plattform.html', 'Plattform'],
+  ['de/preise.html', 'Preise'],
+  ['de/kontakt.html', 'Kontakt'],
+].filter(([target]) => fs.existsSync(path.join(root, target)));
+
+function navLinks(page, mobile) {
+  return germanLinks.map(([target, label]) => {
+    const active = page === target;
+    const classes = [mobile && 'item', active && 'on'].filter(Boolean).join(' ');
+    return '<a href="' + from(page, target) + '"' +
+      (classes ? ' class="' + classes + '"' : '') +
+      (active ? ' aria-current="page"' : '') + '>' + label + '</a>';
+  }).join('\n    ');
 }
 
- // Simplify German footer to the same surviving destinations as the header.
-{
- for(const file of list(root)){
-  const name=relative(file);
-  if(!/^de\/.*\.html$/.test(name))continue;
-  let html=fs.readFileSync(file,'utf8');
-  const link=(target,label)=>fs.existsSync(path.join(root,target))?'<a href="'+from(name,target)+'">'+label+'</a>':'';
-  const main=[['de/index.html','Home'],['de/systeme/video-tuerme.html','Video-Türme'],['de/kontakt.html','Kontakt'],['de/konfigurator.html','Offerte anfragen']].map(x=>link(...x)).join('');
-  const legal=[['de/datenschutz.html','Datenschutz'],['de/impressum.html','Impressum'],['de/agb.html','AGB']].map(x=>link(...x)).join('');
-  html=html.replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi,'<footer class="kp-clean-footer"><div class="kp-footer-main"><a class="kp-footer-brand" href="'+from(name,'de/index.html')+'"><img src="'+from(name,'assets/kernprojekt-logo.svg')+'" alt="" width="34" height="28">Kernprojekt</a><nav aria-label="Footer">'+main+'</nav></div><div class="kp-footer-bottom"><span>© 2026 Kernprojekt · Alle Rechte vorbehalten</span><nav aria-label="Rechtliches">'+legal+'</nav><a href="#">Nach oben ↑</a></div></footer>');
-  fs.writeFileSync(file,html);
- }
- fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'),'\nfooter.kp-clean-footer{background:#fff;color:#171b19;padding:40px 5% 20px;border-top:1px solid #eee;min-height:0} .kp-footer-main,.kp-footer-bottom{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;max-width:1400px;margin:auto}.kp-clean-footer nav{display:flex!important;flex-wrap:wrap;gap:24px}.kp-clean-footer a{color:inherit;text-decoration:none}.kp-clean-footer a::before,.kp-clean-footer a::after{content:none!important}.kp-footer-brand{display:inline-flex;align-items:center;gap:8px;font:800 26px Manrope,system-ui,sans-serif;letter-spacing:-.05em}.kp-footer-bottom{border-top:1px solid #eee;margin-top:30px;padding-top:20px;font-size:13px;color:#666}@media(max-width:600px){.kp-footer-main,.kp-footer-bottom{align-items:flex-start;flex-direction:column;gap:18px}.kp-clean-footer nav{gap:16px}}\n');
+function updateGermanLayout(html, page) {
+  html = html.replace(/(<header\b[^>]*\bid="hd"[^>]*>[\s\S]*?<nav\b[^>]*>)[\s\S]*?(<\/nav>)/i,
+    (_, opening, closing) => opening.replace(/\bclass="nav-links"/, 'class="nav-links kp-main-nav" aria-label="Hauptnavigation"') + '\n    ' + navLinks(page, false) + '\n    ' + closing);
+  html = html.replace(/(\bid="mnav"[^>]*>\s*<div class="sheet">\s*<div class="mhead">[\s\S]*?<\/div>)[\s\S]*?(<div class="mrgn")/i,
+    (_, head, region) => head.replace(/(<img\b[^>]*\bclass="kernprojekt-symbol"[^>]*>)/, '$1<span class="kernprojekt-header-name">Kernprojekt</span>') +
+      '\n    ' + navLinks(page, true) + '\n    ' + region);
+
+  return html.replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, footer => {
+    const column = (title, entries) => '<div class="fcol"><h3>' + title + '</h3><ul>' +
+      entries.map(([target, label]) => '<li><a href="' + from(page, target) + '">' + label + '</a></li>').join('') +
+      '</ul></div>';
+    const brandLink = '<a class="kp-footer-brand" href="' + from(page, 'de/index.html') + '"><img class="kernprojekt-symbol" src="' +
+      from(page, 'assets/kernprojekt-logo.svg') + '" alt=""><span class="kernprojekt-header-name">Kernprojekt</span></a>';
+    const columns = column('Systeme', germanLinks.slice(1, 2)) +
+      column('Angebot', [...germanLinks.slice(2, 4), ['de/konfigurator.html', 'Offerte anfragen']]) +
+      column('Kernprojekt', germanLinks.slice(4));
+    return footer.replace(/(<footer\b[^>]*>\s*<div class="container">\s*)<div class="fgrid-foot">[\s\S]*?(?=<div class="foot-word"|<div class="container">\s*<div class="fbottom")/i,
+      (_, opening) => opening + '<div class="fgrid-foot kp-footer-grid"><div class="fbrand">' +
+        brandLink + '</div>' + columns + '</div></div>\n  ');
+  });
 }
 
- // Enforce original header spacing, including pages with different inline CSS.
-{
- for(const file of list(root)){
-  const name=relative(file);if(!/^de\/.*\.html$/.test(name))continue;
-  let html=fs.readFileSync(file,'utf8');
-  const links=[['de/index.html','Home'],['de/systeme/video-tuerme.html','Video-Türme'],['de/plattform.html','Plattform'],['de/preise.html','Preise'],['de/kontakt.html','Kontakt']].filter(([target])=>fs.existsSync(path.join(root,target)));
-  html=html.replace(/<header\b[^>]*\bid="hd"[^>]*>[\s\S]*?<\/header>/i,h=>h.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/i,'<nav class="nav-links kp-main-nav" aria-label="Hauptnavigation">'+links.map(([target,label])=>'<a href="'+from(name,target)+'"'+(name===target?' class="on" aria-current="page"':'')+'>'+label+'</a>').join(' ')+'</nav>'));
-  html=html.replace(/<\/head>/i,'<style>#hd .nav{display:flex;align-items:center;gap:12px}#hd .logo{display:inline-flex;align-items:center;flex-shrink:0}#hd .logo img{transform:none}#hd .nav-cta{margin-left:auto;flex-shrink:0}#hd .kp-main-nav a{padding:9px 10px;border-radius:8px;font-size:16px;font-weight:500;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center}#hd .kp-main-nav a::before{content:none!important}@media(min-width:1100px){#hd .kp-main-nav{display:flex!important;gap:2px;margin:0 auto;align-items:center;justify-content:center;flex:1}#hd .burger{display:none!important}}@media(max-width:1099px){#hd .kp-main-nav{display:none!important}#hd .burger{display:inline-flex!important}}</style></head>');
-  fs.writeFileSync(file,html);
- }
+const logo = fs.readFileSync(path.join(root, 'assets/kernprojekt-logo.svg'), 'utf8');
+const markViewBox = logo.match(/\bviewBox="([^"]+)"/)[1];
+const markPath = logo.match(/<path\b[^>]*\bd="([^"]+)"/)[1];
+const legacyMark = /M16\.9\s+1\.6\s*L20\.7\s+7\.1\s+12\.7\s+22\.4\s*H6(?:\.7\s*Z|\.html)|M0\s+71\.8\s*L24\.4\s+71\.8\s+35\.7\s+52\.3\s+48\.1\s+72\.2\s+65\.9\s+40\.6\s*H42\.4/i;
+const embeddedSvg = /<svg\b[^>]*>(?:(?!<\/?svg\b)[\s\S])*<\/svg>/gi;
+const cssSvgUrl = /url\(\s*(?:"data:image\/svg\+xml,[^"]*"|'data:image\/svg\+xml,[^']*'|data:image\/svg\+xml,[^)]*)\s*\)/gi;
+const knownLogoFile = /(?:^|\/)(?:footer-ground|kernprojekt-horizontal-dark|kernprojekt-mark)(?:[-.][^/]*)?\.svg$/i;
+
+let referenceSections = 0;
+let inlineMarks = 0;
+let cssMarks = 0;
+for (const file of list(root)) {
+  const name = relative(file);
+  if (!/\.(?:html|xml|svg|css|js)$/i.test(name)) continue;
+  const before = fs.readFileSync(file, 'utf8');
+  let result = before;
+  if (name.endsWith('.html')) {
+    result = result.replace(section, block => {
+      if (!/\bid="projects"/i.test(block) && !/\/logos2\//i.test(block)) return block;
+      referenceSections++;
+      return '';
+    });
+    result = result.replace(/<div\b[^>]*class="[^"]*\btrack\b[^"]*"[^>]*>\s*(?:<img\b[^>]*>\s*)+<\/div>/gi,
+      block => /\/logos2\//i.test(block) ? '' : block);
+    result = result.replace(/<img\b[^>]*(?:\/logos2\/)[^>]*>/gi, '');
+    result = result.replace(anchor, (tag, quote, href) => referenceRoute.test(targetOf(href, name)) ? '' : tag);
+    result = result.replace(/<li\b[^>]*>\s*<\/li>/gi, '');
+    if (name.startsWith('de/')) result = updateGermanLayout(result, name);
+    const version = process.env.GITHUB_SHA?.slice(0, 10);
+    if (version) {
+      result = result.replace(/\b(kernprojekt-brand\.css|capture-kit-[sml](?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
+    }
+    result = result.replace(/(<div\b[^>]*class="foot-word"[^>]*>)\s*<img\b[^>]*>/gi,
+      (_, opening) => opening + '<img loading="lazy" decoding="async" src="' + from(name, 'assets/kernprojekt-logo.svg') + '" alt="">');
+    if (Object.entries(pages).some(([locale, page]) => name === locale + '/' + page.quote)) {
+      result = result.replace(/(<form\b[^>]*\baction=)(["'])#\2/i, '$1"' + formspree + '"');
+      result = result.replace(/form-action 'self'(?! https:\/\/formspree\.io)/g, "form-action 'self' https://formspree.io");
+      assert.ok(result.includes('action="' + formspree + '"') && result.includes('fetch("' + formspree + '"'), name);
+    }
+  } else if (name.endsWith('.xml')) {
+    result = result.replace(/<url\b[^>]*>[\s\S]*?<\/url>/gi, block => {
+      const location = block.match(/<loc>(.*?)<\/loc>/i);
+      return location && referenceRoute.test(targetOf(location[1], name)) ? '' : block;
+    });
+  }
+  if (knownLogoFile.test(name)) result = logo;
+  result = result.replace(embeddedSvg, svg => {
+    if (!legacyMark.test(svg)) return svg;
+    inlineMarks++;
+    const opening = svg.match(/^<svg\b[^>]*>/i)[0]
+      .replace(/\sviewBox=(["']).*?\1/i, '')
+      .replace(/>$/, ' viewBox="' + markViewBox + '">');
+    const fill = svg.match(/<path\b[^>]*\bfill=(["'])(.*?)\1/i)?.[2] || 'currentColor';
+    return opening + '<path fill="' + fill + '" d="' + markPath + '"/></svg>';
+  });
+  result = result.replace(cssSvgUrl, url => {
+    let decoded;
+    try {
+      decoded = decodeURIComponent(url);
+    } catch {
+      return url;
+    }
+    if (!legacyMark.test(decoded)) return url;
+    cssMarks++;
+    return 'url("/assets/kernprojekt-logo.svg")';
+  });
+  if (result !== before) fs.writeFileSync(file, result);
 }
+console.log('References removed: ' + referenceSections + ' sections. Branding: ' + inlineMarks + ' inline SVGs and ' + cssMarks + ' CSS masks.');
+
+fs.appendFileSync(path.join(root, 'assets/kernprojekt-brand.css'), [
+  '',
+  '.mnav .mhead a:has(>.kernprojekt-header-name), footer .kp-footer-brand{display:inline-flex;align-items:center}',
+  '#hd .logo .kernprojekt-symbol{transform:none}',
+  'footer .kp-footer-brand img{margin:0}',
+  'footer .foot-word img{width:min(62vw,560px);opacity:.045}',
+  '@media(min-width:1001px){footer .kp-footer-grid{grid-template-columns:1.4fr repeat(3,1fr)}}',
+  '@media(min-width:1040px) and (max-width:1279px){#hd .kp-main-nav{display:flex}#hd .kp-main-nav+.nav-cta{margin-left:0;gap:14px}#hd .kp-main-nav+.nav-cta .rgnwrap{display:block}#hd .kp-main-nav+.nav-cta .burger{display:none}}',
+  '@media(max-width:420px){#hd .kernprojekt-header-name{font-size:19px;margin-left:6px}#hd .kernprojekt-symbol{width:29px}}',
+  '@media(max-width:374px){#hd .nav-cta>.btn{display:none}}',
+  '',
+].join('\n'));
+
+// The three kit photos have the old badge baked into the rendered camera
+// housing. Repair the photographed surface underneath, then place the real
+// SVG in the same spot. Generate each existing srcset size from that repair.
+const imageTool = spawnSync('magick', ['-version'], { stdio: 'ignore' }).status === 0 ? 'magick' : 'convert';
+const image = (...args) => execFileSync(imageTool, args, { encoding: 'utf8' }).trim();
+const photoDir = path.join(root, 'assets', 'photos');
+const photoBadges = [
+  { kit: 's', box: [937, 394, 44, 51], ink: '#484949', tilt: -13 },
+  { kit: 'm', box: [1008, 355, 43, 55], ink: '#505252', tilt: -15 },
+  { kit: 'l', box: [1020, 350, 44, 55], ink: '#dd2440', tilt: -13 },
+];
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'kernprojekt-photos-'));
+try {
+  const svg = path.join(temp, 'mark.svg');
+  const badge = path.join(temp, 'badge.png');
+  const repaired = path.join(temp, 'repaired.png');
+  const patch = path.join(temp, 'patch.png');
+  for (const { kit, box: [x, y, width, height], ink, tilt } of photoBadges) {
+    const base = 'capture-kit-' + kit;
+    const original = path.join(photoDir, base + '.webp');
+    assert.equal(image(original, '-format', '%wx%h', 'info:'), '1100x688', base);
+    const crop = row => width + 'x1+' + x + '+' + row;
+    image('(', original, '-crop', crop(y - 1), '+repage', ')',
+      '(', original, '-crop', crop(y + height), '+repage', ')',
+      '-append', '-filter', 'Triangle', '-resize', width + 'x' + height + '!', patch);
+    fs.writeFileSync(svg, logo.replace('fill="#000"', 'fill="' + ink + '"')
+      .replace('<svg ', '<svg width="104" height="84" '));
+    image('-background', 'none', svg, '-resize', (width - 9) + 'x', '-rotate', String(tilt), '+repage', badge);
+    const [badgeWidth, badgeHeight] = image(badge, '-format', '%w %h', 'info:').split(' ').map(Number);
+    const offset = (left, top) => '+' + left + '+' + top;
+    image(original, patch, '-geometry', offset(x, y), '-composite',
+      badge, '-geometry', offset(x + Math.round((width - badgeWidth) / 2), y + Math.round((height - badgeHeight) / 2)),
+      '-composite', repaired);
+    for (const variant of ['', '-640', '-960']) {
+      const destination = path.join(photoDir, base + variant + '.webp');
+      const size = image(destination, '-format', '%wx%h', 'info:');
+      image(repaired, '-resize', size + '!', '-quality', '90', destination);
+    }
+  }
+} finally {
+  fs.rmSync(temp, { recursive: true, force: true });
+}
+console.log('Rebranded three camera photos and their responsive variants.');

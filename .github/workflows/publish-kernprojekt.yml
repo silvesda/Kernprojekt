@@ -117,6 +117,10 @@ jobs:
           curl --fail --silent --show-error --retry 2 "$font_source/OFL.txt" -o "$font_dir/OFL-Manrope.txt"
           test "$(git hash-object "$font_dir/manrope-variable.ttf")" = "75274da58537d6123b14f2cd0c355ad4681fc2b3"
           test "$(git hash-object "$font_dir/OFL-Manrope.txt")" = "e271172a9ed0cddc895aabb6509f1c7d880b492d"
+          if ! command -v magick >/dev/null && ! command -v convert >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y imagemagick
+          fi
           node scripts/rebrand-kernprojekt.cjs _site
       - uses: actions/upload-pages-artifact@v4
         with:
