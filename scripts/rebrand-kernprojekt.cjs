@@ -315,6 +315,9 @@ for (const file of list(root)) {
     result = result.replace(anchor, (tag, quote, href) => referenceRoute.test(targetOf(href, name)) ? '' : tag);
     result = result.replace(/<li\b[^>]*>\s*<\/li>/gi, '');
     if (name.startsWith('de/')) result = updateGermanLayout(result, name);
+    if (name === 'de/systeme/video-tuerme.html') {
+      result = result.replace(/(<div class="crumbs">[\s\S]*?<\/a>\s*\/\s*)<a href="video-tuerme\.html">Video-Türme<\/a>\s*\/\s*/i, '$1');
+    }
     const version = process.env.GITHUB_SHA?.slice(0, 10);
     if (version) {
       result = result.replace(/\b(kernprojekt-brand\.css|og-image(?:-[a-z]{2})?\.jpg|gal-(?:office-brand-screens|office-camera-rack|workshop-bench-cameras)\.webp|capture-kit-[sml](?:-640|-960)?\.webp)(?![?\w.])/g, '$1?v=' + version);
@@ -367,6 +370,7 @@ fs.appendFileSync(path.join(root, 'assets/kernprojekt-brand.css'), [
   '',
   '.mnav .mhead a:has(>.kernprojekt-header-name), footer .kp-footer-brand{display:inline-flex;align-items:center}',
   '#hd .logo .kernprojekt-symbol{transform:none}',
+  'html[lang^="de"] .lhint{display:none}',
   'footer .kp-footer-brand img{margin:0}',
   'footer .foot-word img{width:min(62vw,560px);opacity:.045}',
   '@media(min-width:1001px){footer .kp-footer-grid{grid-template-columns:1.4fr repeat(3,1fr)}}',
