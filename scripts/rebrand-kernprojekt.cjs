@@ -196,3 +196,24 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
   }
   fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'),'\n.kernprojekt-header-name{font-family:Manrope,Inter,system-ui,sans-serif;font-weight:800;font-size:26px;letter-spacing:-.055em;line-height:1;color:inherit;white-space:nowrap;margin-left:8px}header a:has(>.kernprojekt-header-name){display:inline-flex;align-items:center;text-decoration:none}@media(max-width:600px){.kernprojekt-header-name{font-size:21px}}\n');
 }
+
+ // Remove retired German sections from the published site.
+{
+ const retired = n => /^(?:de\/)?(?:ueber-uns|branchen|loesungen|systeme)\.html$/i.test(n) || /^de\/(?:branchen|loesungen|systeme)\//i.test(n) && n !== 'de/systeme/video-tuerme.html';
+ for(const file of list(root)) if(retired(relative(file))) fs.unlinkSync(file);
+ for(const file of list(root)){
+   if(!/\.(html|xml)$/i.test(file)) continue;
+   const name=relative(file);
+   let html=fs.readFileSync(file,'utf8');
+   const resolveLink = href => {try{return new URL(href,'https://kernprojekt.ch/'+name).pathname.replace(/^\//,'');}catch{return '';}};
+   html=html.replace(/<a\b[^>]*\bhref=(["'])(.*?)\1[^>]*>[\s\S]*?<\/a>/gi,(tag,q,href)=>{
+     const target=resolveLink(href);
+     if(target==='de/systeme.html') return tag.replace(/\bhref=(["'])(.*?)\1/i,'href="'+from(name,'de/systeme/video-tuerme.html')+'"').replace(/>Systeme</g,'>Video-Türme<');
+     return retired(target)?'':tag;
+   });
+   if(file.endsWith('.xml')) html=html.replace(/<url\b[^>]*>[\s\S]*?<\/url>/gi,tag=>{const m=tag.match(/<loc>(.*?)<\/loc>/i);return m&&retired(resolveLink(m[1]))?'':tag;});
+   fs.writeFileSync(file,html);
+ }
+ assert.ok(fs.existsSync(path.join(root,'de/systeme/video-tuerme.html')));
+ console.log('Retired German sections removed; video towers retained.');
+}
