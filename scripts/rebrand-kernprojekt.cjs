@@ -220,3 +220,20 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
 
  // Replace the navigation pseudo-element brand graphic.
  fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'), '\n#hd > div > nav > a.mhas::before{content:""!important;background:currentColor!important;mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;-webkit-mask:url("kernprojekt-logo.svg") center/contain no-repeat!important;border:0!important;border-radius:0!important;box-shadow:none!important}\n');
+
+ // Replace complete inline SVG marks containing the verified legacy path.
+{
+ let count=0;
+ for(const file of list(root)){
+   if(!/\.(html|svg|js)$/i.test(file)) continue;
+   const before=fs.readFileSync(file,'utf8');
+   const after=before.replace(/<svg\b[^>]*>(?:(?!<\/?svg\b)[\s\S])*<\/svg>/gi,svg=>{
+     if(!/M16\.9\s+1\.6\s*L20\.7\s+7\.1\s+12\.7\s+22\.4\s*H6\.7\s*Z/i.test(svg)) return svg;
+     count++;
+     const opening=svg.match(/^<svg\b[^>]*>/i)[0].replace(/\sviewBox=(["']).*?\1/i,'').replace(/>$/,' viewBox="0 0 104 84">');
+     return opening+'<path fill="currentColor" d="M0 0H35V9L0 47ZM0 71L68 0H104L67 39L104 84H68L31 42V84H0Z"/></svg>';
+   });
+   if(after!==before) fs.writeFileSync(file,after);
+ }
+ console.log('Verified legacy inline SVG marks replaced: '+count);
+}
