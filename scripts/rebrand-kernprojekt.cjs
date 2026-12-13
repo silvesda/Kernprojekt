@@ -283,3 +283,15 @@ console.log('Applied kernprojekt branding to ' + pageCount + ' pages.');
  }
  fs.appendFileSync(path.join(root,'assets/kernprojekt-brand.css'),'\nfooter.kp-clean-footer{background:#fff;color:#171b19;padding:40px 5% 20px;border-top:1px solid #eee;min-height:0} .kp-footer-main,.kp-footer-bottom{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;max-width:1400px;margin:auto}.kp-clean-footer nav{display:flex!important;flex-wrap:wrap;gap:24px}.kp-clean-footer a{color:inherit;text-decoration:none}.kp-clean-footer a::before,.kp-clean-footer a::after{content:none!important}.kp-footer-brand{display:inline-flex;align-items:center;gap:8px;font:800 26px Manrope,system-ui,sans-serif;letter-spacing:-.05em}.kp-footer-bottom{border-top:1px solid #eee;margin-top:30px;padding-top:20px;font-size:13px;color:#666}@media(max-width:600px){.kp-footer-main,.kp-footer-bottom{align-items:flex-start;flex-direction:column;gap:18px}.kp-clean-footer nav{gap:16px}}\n');
 }
+
+ // Enforce original header spacing, including pages with different inline CSS.
+{
+ for(const file of list(root)){
+  const name=relative(file);if(!/^de\/.*\.html$/.test(name))continue;
+  let html=fs.readFileSync(file,'utf8');
+  const links=[['de/index.html','Home'],['de/systeme/video-tuerme.html','Video-Türme'],['de/plattform.html','Plattform'],['de/preise.html','Preise'],['de/kontakt.html','Kontakt']].filter(([target])=>fs.existsSync(path.join(root,target)));
+  html=html.replace(/<header\b[^>]*\bid="hd"[^>]*>[\s\S]*?<\/header>/i,h=>h.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/i,'<nav class="nav-links kp-main-nav" aria-label="Hauptnavigation">'+links.map(([target,label])=>'<a href="'+from(name,target)+'"'+(name===target?' class="on" aria-current="page"':'')+'>'+label+'</a>').join(' ')+'</nav>'));
+  html=html.replace(/<\/head>/i,'<style>#hd .nav{display:flex;align-items:center;gap:12px}#hd .logo{display:inline-flex;align-items:center;flex-shrink:0}#hd .logo img{transform:none}#hd .nav-cta{margin-left:auto;flex-shrink:0}#hd .kp-main-nav a{padding:9px 10px;border-radius:8px;font-size:16px;font-weight:500;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center}#hd .kp-main-nav a::before{content:none!important}@media(min-width:1100px){#hd .kp-main-nav{display:flex!important;gap:2px;margin:0 auto;align-items:center;justify-content:center;flex:1}#hd .burger{display:none!important}}@media(max-width:1099px){#hd .kp-main-nav{display:none!important}#hd .burger{display:inline-flex!important}}</style></head>');
+  fs.writeFileSync(file,html);
+ }
+}
